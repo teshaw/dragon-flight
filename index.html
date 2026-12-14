@@ -39,14 +39,14 @@ for(let i=0;i<90;i++)stars.push([Math.random(),Math.random()]);
 function rng(a){return()=>{a=a+0x6D2B79F5|0;let x=Math.imul(a^a>>>15,1|a);x^=x+Math.imul(x^x>>>7,61|x);return((x^x>>>14)>>>0)/4294967296}}
 function noise(r,gap){const v=Array.from({length:Math.ceil(WORLD/gap)+2},r);return x=>{const i=Math.floor(x/gap),f=x/gap-i,s=f*f*(3-2*f);return v[i]*(1-s)+v[i+1]*s}}
 function say(s,sec=3){document.getElementById('msg').textContent=s;msgT=sec}
-let caves,castles,pr;
+let caves,castles,pr,clouds;
 function maiden(wave){
   poly('#e86aa6',[[-10,0],[10,0],[3,-19],[-3,-19]]);poly('#f4c542',[[-8,-18],[-7,-32],[7,-32],[9,-16]]);
   g.fillStyle='#f0c3a0';g.beginPath();g.arc(0,-25,6,0,7);g.fill();poly('#ffd84a',[[-6,-30],[-6,-39],[-2,-34],[0,-40],[2,-34],[6,-39],[6,-30]]);
   g.strokeStyle='#f0c3a0';g.lineWidth=3;g.beginPath();g.moveTo(2,-16);g.lineTo(13,wave?-26+Math.sin(t*7)*6:-12);g.stroke();
 }
 // range, speed, gravity, cooldown, hit points, launch height
-const K={walk:[0,0,0,0,1,0],bow:[340,420,300,3,1,38],super:[560,620,300,2.2,2,38],spear:[240,380,300,2.6,2,40],cat:[750,300,300,4,3,72],bal:[650,750,0,3.5,3,108],troll:[0,0,0,0,5,0],knight:[0,0,0,0,4,0]};
+const K={walk:[0,0,0,0,1,0],bow:[340,420,300,3,1,38],super:[560,620,300,2.2,2,38],spear:[240,380,300,2.6,2,40],cat:[750,300,300,4,3,72],bal:[650,750,0,3.5,3,108],troll:[0,0,0,0,5,0],knight:[0,0,0,0,4,0],bat:[0,0,0,0,1,0],gargoyle:[0,0,0,0,3,0]};
 function soldier(col){
   poly(col,[[-7,-35],[7,-35],[10,-13],[-10,-13]]);poly('#ffd27a',[[-2,-34],[2,-34],[2,-14],[-2,-14]]);
   g.fillStyle='#aab0c4';g.beginPath();g.arc(0,-45,9.5,Math.PI,0);g.fill();g.fillRect(-11,-46,22,3);
@@ -106,6 +106,9 @@ function build(){
     if(blocked(x)||[-30,0,30].some(o=>hazAt(x+o))||loot.some(o=>Math.abs(o.x-x)<200))continue;
     loot.push({x,y:ground(x),type:n<5?'tower':'chest'});n++;
   }
+  clouds=[];for(let x=600;x<PEAK-600;x+=500+r()*500)clouds.push({x,y:Math.min(2300,ground(x)+260+r()*300),w:160+r()*120});
+  const fly=(k,n)=>{for(;n>0;n--){const x=1200+r()*(PEAK-1800),y=ground(x)+220+r()*400;foe(k,x,y);foes[foes.length-1].hy=y}};
+  fly('bat',Math.min(10,(level-2)*2));fly('gargoyle',Math.min(5,level-4));
   pr=null;
   if(level>=4){
     let x=Math.round(PEAK*(.35+r()*.3)/20)*20;
@@ -163,6 +166,9 @@ function world(dt){
         f.cd=cool;f.swing=1;
       }
       if(f.k=='spear'&&Math.abs(dx)<300&&Math.abs(dx)>60){const nx=f.x+f.dir*55*dt;if(!danger(nx+f.dir*20)&&!blocked(nx)){f.x=nx;f.y=ground(nx)}}
+    }else if(f.k=='bat'||f.k=='gargoyle'){
+      const chase=dist<340&&inv==0,ex=(chase?d.x:f.home+Math.sin(t+f.home)*120)-f.x,ey=(chase?d.y:f.hy+Math.sin(t*2+f.home)*30)-f.y,l=Math.hypot(ex,ey)||1,v=Math.min(l,(f.k=='bat'?120:170)*dt);
+      f.x+=ex/l*v;f.y=Math.max(ground(f.x)+10,f.y+ey/l*v);f.dir=ex<0?-1:1;
     }else if(f.k=='knight'){
       f.charge=Math.abs(dx)<350&&Math.abs(d.y-f.y)<90;
       if(f.charge)f.dir=dx<0?-1:1;else if(Math.abs(f.x-f.home)>300)f.dir=f.home>f.x?1:-1;
@@ -176,7 +182,7 @@ function world(dt){
       if(Math.abs(nx-f.home)>(tall?220:130)||!tall&&danger(nx+f.dir*20))f.dir*=-1;else f.x=nx;
       if(!tall)f.y=ground(f.x);
     }
-    if(inv==0&&f.k!='cat'&&f.k!='bal'&&Math.abs(dx)<(tall?38:f.k=='knight'?55:22)&&d.y<f.y+(tall?90:f.k=='knight'?75:46)&&d.y>f.y-30)hurt(tall?'Squashed by a cave troll!':f.k=='knight'?'Run down by a knight!':'Caught by a stick person!',25);
+    if(inv==0&&f.k!='cat'&&f.k!='bal'&&Math.abs(dx)<(tall?38:f.k=='knight'?55:22)&&d.y<f.y+(tall?90:f.k=='knight'?75:46)&&d.y>f.y-30)hurt(tall?'Squashed by a cave troll!':f.k=='knight'?'Run down by a knight!':f.k=='bat'?'Bitten by a giant bat!':f.k=='gargoyle'?'Clawed by a gargoyle!':'Caught by a stick person!',25);
   }
   for(const a of arrows){
     if(a.k=='cat'){(a.tr=a.tr||[]).push([a.x,a.y]);if(a.tr.length>18)a.tr.shift()}
@@ -220,14 +226,15 @@ function update(dt){
   d.x=nx;d.y=Math.min(2800,d.y+d.vy*dt);
   const cv1=caveAt(d.x);
   if(cv1&&d.x>cv1.a&&d.x<cv1.b&&d.y<cv1.base+110&&d.y>cv1.base+60){d.y=cv1.base+60;d.vy=Math.min(0,d.vy)}
-  const gh=gnd(d.x,d.y);
+  const cl=d.vy<=0&&clouds.find(c=>Math.abs(d.x-c.x)<c.w/2&&d.y>=c.y-24);
+  const gh=cl?Math.max(cl.y,gnd(d.x,d.y)):gnd(d.x,d.y);
   if(d.y<=gh||(d.ground&&d.y-gh<12)){d.y=gh;d.vy=0;d.ground=true}else d.ground=false;
   if(d.ground){
-    const bad=danger(d.x-14)||danger(d.x+14);
+    const high=d.y>gnd(d.x,d.y)+30,bad=!high&&(danger(d.x-14)||danger(d.x+14));
     if(bad){
       hurt(['','Lava! Too hot to land','Brambles! Find clear ground','Crystal spikes! Ouch'][bad]);
     }else{
-      if(![-60,-30,30,60].some(o=>danger(d.x+o))&&!caveAt(d.x))safe.x=d.x;
+      if(![-60,-30,30,60].some(o=>danger(d.x+o))&&!high&&!caveAt(d.x))safe.x=d.x;
       if(!won&&Math.abs(d.x-PEAK)<90){won=true;say('Level '+level+' summit reached! Try the next level',6)}
     }
   }
@@ -239,7 +246,7 @@ function poly(col,pts){g.fillStyle=col;g.beginPath();pts.forEach((p,i)=>i?g.line
 function mix(a,b,k){return'rgb('+a.map((v,i)=>v+(b[i]-v)*k|0)+')'}
 // body, shade, wing, belly, tail tip, eye
 const COLOURS={Emerald:['#2fa374','#1f6b52','#48c795','#ffd27a','#e8643c','#14122b'],Crimson:['#c23b3b','#7a1f2b','#e8643c','#ffd27a','#ffd84a','#14122b'],Sapphire:['#3b6fd0','#24438a','#6aa8f0','#dfe9ff','#9fe8ff','#14122b'],Amethyst:['#8a4fc0','#552a80','#b985e8','#ffd6f5','#ff7ac0','#14122b'],Gold:['#d9a521','#96690f','#ffd84a','#fff3c4','#e8643c','#14122b'],Obsidian:['#3d3a52','#201e30','#6a5f8a','#c8324a','#ff6a2b','#ffd84a']};
-const STYLES=['Classic','Spiked','Feathered'];// Disabled 'Fairy' option
+const STYLES=['Classic','Spiked','Feathered','Fairy'];
 let look={c:0,s:0};
 try{Object.assign(look,JSON.parse(localStorage.getItem('dragon-look')))}catch(e){}
 function dragon(){
@@ -314,6 +321,8 @@ function draw(){
   poly('#c8324a',[[px,top],[px+38,top+4+w/2],[px+78,top-2+w],[px+56,top+18+w],[px+78,top+38+w],[px+38,top+32+w/2],[px,top+36]]);
   poly('#ffd27a',[[px,top+14],[px+56,top+15+w],[px+56,top+21+w],[px,top+22]]);
   poly('#ffd27a',[[px+22,top+7],[px+31,top+18+w/3],[px+22,top+29],[px+13,top+18]]);
+  g.fillStyle='rgba(255,255,255,.88)';
+  for(const c of clouds)for(let i=0;i<5;i++){const ry=13+(i%2)*9;g.beginPath();g.ellipse(c.x-c.w/2+c.w*(i+.5)/5,-c.y+ry-2,c.w/7,ry,0,0,7);g.fill()}
   for(const c of caves){
     const y=-c.base;poly('#171428',[[c.a-10,y],[c.a,y-95],[c.a+60,y-112],[c.b-60,y-112],[c.b,y-95],[c.b+10,y]]);
     for(let x=c.a+50;x<c.b-40;x+=70)poly('#5d5575',[[x,y-112],[x+9,y-88],[x+18,y-112]]);
@@ -362,6 +371,14 @@ function draw(){
       if(dmg){g.strokeStyle='#111';g.lineWidth=2;g.beginPath();g.moveTo(-14,-12);g.lineTo(-6,-4);g.lineTo(-2,-14);g.lineTo(6,-3);g.stroke();poly('#ff6a2b',[[2,-10],[9,-26-Math.random()*10],[16,-10]])}
       g.restore();continue;
     }
+    if(f.k=='bat'||f.k=='gargoyle'){
+      const big=f.k=='gargoyle',w=f.ice>0?0:Math.sin(t*(big?9:15)+f.home)*14,col=z2?'#ff8a2b':f.ice>0?'#bfefff':big?'#77758c':'#2b1d3d';
+      g.translate(0,-25);g.scale(f.dir*(big?1.7:1),big?1.7:1);
+      poly(col,[[-4,0],[-20,-12-w],[-34,-4-w],[-25,-1-w/2],[-21,7-w/2],[-13,2],[-6,8]]);poly(col,[[4,0],[20,-12-w],[34,-4-w],[25,-1-w/2],[21,7-w/2],[13,2],[6,8]]);
+      g.fillStyle=col;g.beginPath();g.arc(0,2,10,0,7);g.fill();poly(col,[[-8,-3],[-8,-17],[-1,-7]]);poly(col,[[8,-3],[8,-17],[1,-7]]);
+      g.fillStyle=big?'#ffd84a':'#ff4040';g.fillRect(1,-3,3,3);g.fillRect(6,-3,3,3);poly('#fff',[[2,5],[4,10],[6,5]]);
+      g.restore();continue;
+    }
     if(f.k=='knight'){
       g.scale(f.dir,1);const run=f.ice>0?0:Math.sin(t*(f.charge?18:8))*8,h=f.ice>0?'#bfefff':z2?'#ff8a2b':'#7a4a2a';
       g.strokeStyle=h;g.lineWidth=6;g.beginPath();[-20,-10,12,22].forEach((x,i)=>{g.moveTo(x,-26);g.lineTo(x+(i%2?run:-run),0)});g.stroke();
@@ -404,6 +421,7 @@ function draw(){
   g.fillStyle='#1d1b3acc';g.fillRect(mx,my,mw,mh);
   const m=[[mx,my+mh]];for(let i=0;i<H.length;i+=5)m.push([X(i*STEP),Y(H[i])]);m.push([mx+mw,my+mh]);poly('#5d8a72',m);
   haz.forEach((k,i)=>{if(k&&k<4){g.fillStyle=['','#ff6a2b','#e8456b','#7df3ff'][k];g.fillRect(X(i*STEP),Y(H[i])-2,2,3)}});
+  g.fillStyle='#ffffff99';clouds.forEach(c=>g.fillRect(X(c.x-c.w/2),Y(c.y),Math.max(3,c.w/WORLD*mw),2));
   g.fillStyle='#d9d9e8';castles.forEach(c=>g.fillRect(X(c.a),Y(c.y)-7,5,7));
   g.fillStyle='#171428';caves.forEach(c=>g.fillRect(X(c.a),Y(c.base)-3,X(c.b)-X(c.a),3));
   g.fillStyle='#ff4040';foes.forEach(f=>g.fillRect(X(f.x)-1,Y(f.y)-5,3,4));
