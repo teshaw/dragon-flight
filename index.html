@@ -139,7 +139,7 @@ function breathing(){return keys.f&&!empty.f||keys.i&&!empty.i}
 function puff(x,y){for(let n=0;n<14;n++)smoke.push({x:x+Math.random()*24-12,y:y+Math.random()*30-15,r:5+Math.random()*9,life:1+Math.random()*.6})}
 function world(dt){
   inv=Math.max(0,inv-dt);
-  if(d.ground&&breathing())d.aim=Math.max(-.6,Math.min(1.35,d.aim+((keys.u?1:0)-(keys.d?1:0))*1.8*dt));
+  if(d.ground&&breathing())d.aim=Math.max(-1.6,Math.min(1.95,d.aim+((keys.u?1:0)-(keys.d?1:0))*1.8*dt));
   for(const [k,el] of [['f','fire'],['i','ice']]){
     const on=keys[k]&&!empty[k];
     meter[k]=Math.max(0,Math.min(1,meter[k]+dt*(on?-.5:.2)));
