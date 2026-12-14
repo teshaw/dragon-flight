@@ -16,7 +16,7 @@ footer{bottom:env(safe-area-inset-bottom,0px)}
 h1{margin:0;font:600 30px 'Grenze Gotisch',Georgia,serif}
 button{font:600 16px system-ui,sans-serif;color:#fff;background:#1d1b3acc;border:2px solid #ffd27a;border-radius:10px;padding:8px 14px;cursor:pointer;touch-action:none}
 footer{gap:6px}
-footer button{flex:1;min-width:0;max-width:72px;height:60px;padding:0;font-size:20px}
+footer button{flex:1;min-width:100px;max-width:150px;height:60px;padding:0;font-size:20px}
 #fire{margin-left:auto}
 nav{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:260px}
 nav button{font-size:14px;padding:6px 10px}
@@ -25,9 +25,21 @@ nav button{font-size:14px;padding:6px 10px}
 </head>
 <body>
 <canvas id="c" aria-label="Game view"></canvas>
-<header><div><h1>Dragon Summit</h1><div id="hud"></div></div><nav><button id="reset">Reset</button><button id="next">Next level</button><button id="start">Level 1</button><button id="colour">Colour</button><button id="style">Style</button></nav></header>
+<header><div><h1>Dragon Summit</h1><div id="hud"></div></div><nav>
+    <button id="reset">Reset</button>
+    <button id="next">Next level</button>
+    <button id="start">Level 1</button>
+    <button id="colour">Colour</button>
+    <button id="style">Style</button></nav></header>
 <div id="msg" role="status"></div>
-<footer><button data-k="l" aria-label="Left">◀ L</button><button data-k="r" aria-label="Right">R ▶</button><button data-k="d" aria-label="Dive">D ▼</button><button id="fire" data-k="f">Fire</button><button id="ice" data-k="i">Ice</button><button data-k="u">Fly</button></footer>
+<footer>
+    <button data-k="l" aria-label="Left" width="80">◀️ Left</button>
+    <button data-k="r" aria-label="Right">Right ▶️</button>
+    <button data-k="u" aria-label="Fly">Up 🔼</button>
+    <button data-k="d" aria-label="Dive">Down 🔽</button>
+    <button id="fire" data-k="f">Fire 🔥</button>
+    <button id="ice" data-k="i">Ice ❄️</button>
+    <button data-k="u">Fly 🪽</button></footer>
 <script>
 const cv=document.getElementById('c'),g=cv.getContext('2d');
 const STEP=20,PEAKH=1900;
