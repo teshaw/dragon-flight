@@ -37,6 +37,28 @@ for(let i=0;i<90;i++)stars.push([Math.random(),Math.random()]);
 function rng(a){return()=>{a=a+0x6D2B79F5|0;let x=Math.imul(a^a>>>15,1|a);x^=x+Math.imul(x^x>>>7,61|x);return((x^x>>>14)>>>0)/4294967296}}
 function noise(r,gap){const v=Array.from({length:Math.ceil(WORLD/gap)+2},r);return x=>{const i=Math.floor(x/gap),f=x/gap-i,s=f*f*(3-2*f);return v[i]*(1-s)+v[i+1]*s}}
 function say(s,sec=3){document.getElementById('msg').textContent=s;msgT=sec}
+let caves,castles;
+// range, speed, gravity, cooldown, hit points, launch height
+const K={walk:[0,0,0,0,1,0],bow:[340,420,300,3,1,38],super:[560,620,300,2.2,2,38],spear:[240,380,300,2.6,2,40],cat:[750,300,300,4,3,112],bal:[650,750,0,3.5,3,108],troll:[0,0,0,0,5,0]};
+function caveAt(x){return caves.find(c=>x>c.a-20&&x<c.b+20)}
+function gnd(x,y){const c=caveAt(x);return c&&y<c.base+110?c.base:ground(x)}
+function blocked(x){return caves.concat(castles).some(c=>x>c.a-200&&x<c.b+200)}
+function terrain(r){
+  caves=[];castles=[];
+  if(level<2)return;
+  const slots=[1500,2600,3700,4800,5900,7000,8100].sort(()=>r()-.5);
+  const flat=(s,half,base)=>{for(let i=0;i<H.length;i++){const q=Math.abs(i*STEP-s);if(q<half+160){H[i]=q<half?base:base+(H[i]-base)*(q-half)/160;haz[i]=0}}};
+  for(let n=Math.min(2,level-2);n>0;n--){
+    const s=slots.pop(),base=H[(s-400)/STEP|0];flat(s,400,base);
+    for(let x=s-300;x<=s+300;x+=STEP)H[x/STEP]=base+170+60*Math.cos((x-s)/300*Math.PI/2);
+    caves.push({a:s-300,b:s+300,base});
+  }
+  for(let n=Math.max(0,Math.min(3,level-2));n>0;n--){
+    const s=slots.pop(),base=H[s/STEP|0];flat(s,130,base);
+    castles.push({a:s-110,b:s+110,x:s,y:base});
+  }
+  for(const s of slots.slice(0,2))for(let i=0;i<H.length;i++){const q=Math.abs(i*STEP-s);if(q<400)H[i]+=420*Math.pow(Math.cos(q/400*Math.PI/2),2)}
+}
 function build(){
   const seed=seeds[level]||(seeds[level]=1+Math.random()*1e9|0),r=rng(seed),a=noise(r,620),b=noise(r,170),c=noise(r,60);
   H=[];haz=[];
@@ -54,17 +76,22 @@ function build(){
     const low=Math.min(H[i0],H[i0+n])-14;
     for(let i=i0;i<=i0+n;i++){haz[i]=type;if(type==1)H[i]=low}
   }
+  terrain(r);
   d={x:150,y:180,vx:0,vy:0,face:1,ground:true,aim:-.25,sc:1};safe={x:150};cam={x:150,h:180,g:180};won=false;
   foes=[];arrows=[];puffs=[];smoke=[];loot=[];flagUp=0;inv=0;meter={f:1,i:1};empty={};
-  const walkers=Math.min(14,(level-1)*3),archers=Math.min(10,(level-1)*2);
-  for(let n=0,tries=0;n<walkers+archers&&tries<900;tries++){
+  const kinds=[],add=(k,n)=>{for(;n>0;n--)kinds.push(k)};
+  add('walk',Math.min(10,(level-1)*3));add('bow',Math.min(8,(level-1)*2));add('spear',Math.min(6,(level-3)*2));add('super',Math.min(5,level-4));
+  const foe=(k,x,y)=>foes.push({k,x,y,home:x,hp:K[k][4],dir:-1,cd:1+r()*2,ice:0});
+  for(let n=0,tries=0;n<kinds.length&&tries<900;tries++){
     const x=900+r()*(PEAK-1400);
-    if([-40,0,40].some(o=>hazAt(x+o))||foes.some(f=>Math.abs(f.x-x)<90))continue;
-    foes.push({x,home:x,y:ground(x),bow:n>=walkers,dir:r()<.5?-1:1,cd:1+r()*2,ice:0});n++;
+    if(blocked(x)||[-40,0,40].some(o=>hazAt(x+o))||foes.some(f=>Math.abs(f.x-x)<90))continue;
+    foe(kinds[n],x,ground(x));n++;
   }
+  castles.forEach((c,i)=>foe(level>=5&&i%2==0?'bal':'cat',c.x,c.y+90));
+  for(const c of caves){const x=(c.a+c.b)/2;foe('troll',x,c.base);loot.push({x:x+200,y:c.base,type:'chest',v:100})}
   for(let n=0,tries=0;n<12&&tries<900;tries++){
     const x=500+r()*(PEAK-1900);
-    if([-30,0,30].some(o=>hazAt(x+o))||loot.some(o=>Math.abs(o.x-x)<200))continue;
+    if(blocked(x)||[-30,0,30].some(o=>hazAt(x+o))||loot.some(o=>Math.abs(o.x-x)<200))continue;
     loot.push({x,y:ground(x),type:n<5?'tower':'chest'});n++;
   }
   say('Level '+level+': fly east to the great mountain',4);
@@ -91,10 +118,10 @@ function world(dt){
   }
   for(const p of puffs){
     p.x+=p.vx*dt;p.y+=p.vy*dt;p.life-=dt;
-    for(const f of foes)if(Math.abs(p.x-f.x)<20&&p.y>f.y-8&&p.y<f.y+58){if(p.k=='f'){if(f.zap===undefined)f.zap=.7}else f.ice=6}
+    for(const f of foes)if(Math.abs(p.x-f.x)<(f.k=='troll'?34:22)&&p.y>f.y-8&&p.y<f.y+(f.k=='troll'?100:58)){if(p.k=='f'){if(f.zap===undefined&&!(f.hit>0)){f.hit=.4;if(--f.hp<=0)f.zap=.7}}else f.ice=6}
     if(p.k=='f')for(const o of loot)if(o.type=='tower'&&o.burn===undefined&&Math.abs(p.x-o.x)<28&&p.y>o.y-10&&p.y<o.y+125)o.burn=1.4;
     for(const a of arrows)if(Math.hypot(p.x-a.x,p.y-a.y)<18)a.life=0;
-    if(p.y<=ground(p.x)){
+    if(p.y<=gnd(p.x,p.y)){
       const i=Math.round(p.x/STEP),k=haz[i];
       if(p.k=='f'&&k==2)haz[i]=0;
       if(p.k=='i'&&k==1)haz[i]=4;
@@ -105,31 +132,35 @@ function world(dt){
   for(const f of foes){
     if(f.zap!==undefined){if((f.zap-=dt)<=0){f.dead=true;puff(f.x,f.y+25)}continue}
     if(f.ice>0){f.ice-=dt;continue}
-    const dx=d.x-f.x;
-    if(f.bow){
+    const dx=d.x-f.x,[range,speed,grav,cool,,up]=K[f.k],dist=Math.hypot(dx,d.y-f.y),tall=f.k=='troll';
+    f.hit-=dt;
+    if(range){
       f.dir=dx<0?-1:1;f.cd-=dt;
-      if(f.cd<=0&&Math.hypot(dx,d.y-f.y)<340&&inv==0){
-        const T=Math.max(.3,Math.hypot(dx,d.y-f.y)/420);
-        arrows.push({x:f.x,y:f.y+38,vx:dx/T,vy:(d.y+22-f.y-38)/T+150*T,life:T*1.2});
-        f.cd=Math.max(1.4,3.2-level*.2);
+      if(f.cd<=0&&dist<range&&inv==0){
+        const T=Math.max(.3,dist/speed);
+        arrows.push({k:f.k,g:grav,x:f.x,y:f.y+up,vx:dx/T,vy:(d.y+22-f.y-up)/T+grav*T/2,life:T*1.2});
+        f.cd=cool;
       }
+      if(f.k=='spear'&&Math.abs(dx)<300&&Math.abs(dx)>60){const nx=f.x+f.dir*55*dt;if(!danger(nx+f.dir*20)&&!blocked(nx)){f.x=nx;f.y=ground(nx)}}
     }else{
-      const nx=f.x+f.dir*(35+level*5)*dt;
-      if(Math.abs(nx-f.home)>130||danger(nx+f.dir*20))f.dir*=-1;else f.x=nx;
-      f.y=ground(f.x);
+      const c=tall&&caveAt(f.x),chase=c&&caveAt(d.x)==c&&d.y<c.base+110;
+      if(chase)f.dir=dx<0?-1:1;
+      const nx=f.x+f.dir*(tall?chase?90:40:35+level*5)*dt;
+      if(Math.abs(nx-f.home)>(tall?220:130)||!tall&&danger(nx+f.dir*20))f.dir*=-1;else f.x=nx;
+      if(!tall)f.y=ground(f.x);
     }
-    if(inv==0&&Math.abs(dx)<22&&d.y<f.y+46&&d.y>f.y-30)hurt('Caught by a stick person!');
+    if(inv==0&&f.k!='cat'&&f.k!='bal'&&Math.abs(dx)<(tall?38:22)&&d.y<f.y+(tall?90:46)&&d.y>f.y-30)hurt(tall?'Squashed by a cave troll!':'Caught by a stick person!');
   }
   for(const a of arrows){
-    a.x+=a.vx*dt;a.y+=a.vy*dt;a.vy-=300*dt;a.life-=dt;
-    if(a.y<ground(a.x))a.life=0;
-    if(a.life>0&&inv==0&&Math.hypot(a.x-d.x,a.y-d.y-22)<24){hurt('Hit by an arrow!');break}
+    a.x+=a.vx*dt;a.y+=a.vy*dt;a.vy-=a.g*dt;a.life-=dt;
+    if(a.y<gnd(a.x,a.y))a.life=0;
+    if(a.life>0&&inv==0&&Math.hypot(a.x-d.x,a.y-d.y-22)<(a.k=='cat'?34:24)){hurt('Hit by '+(a.k=='cat'?'a boulder!':a.k=='bal'?'a ballista bolt!':a.k=='spear'?'a spear!':'an arrow!'));break}
   }
   arrows=arrows.filter(a=>a.life>0);
   for(const o of loot){
     if(o.burn!==undefined&&(o.burn-=dt)<=0){puff(o.x,o.y+60);o.type='gold';delete o.burn}
     if(o.type!='tower'&&!o.got&&Math.abs(d.x-o.x)<34&&d.y-o.y<45&&d.y-o.y>-30){
-      o.got=true;const v=o.type=='gold'?50:25;gold+=v;say('+'+v+' gold',1.5);
+      o.got=true;const v=o.v||(o.type=='gold'?50:25);gold+=v;say('+'+v+' gold',1.5);
     }
   }
   for(const s of smoke){s.y+=40*dt;s.r+=12*dt;s.life-=dt}
@@ -150,22 +181,24 @@ function update(dt){
   if(keys.u&&!(d.ground&&breathing())){d.vy=Math.min(330,d.vy+1500*dt);d.ground=false}
   if(!d.ground){d.vy-=(keys.d?1400:560)*dt;d.vy=Math.max(d.vy,keys.d?-600:keys.u?-200:-240)}
   let nx=Math.max(30,Math.min(WORLD-30,d.x+d.vx*dt));
-  const rise=ground(nx)-d.y;
+  const rise=gnd(nx,d.y)-d.y;
   if(rise>Math.abs(nx-d.x)*2+3){nx=d.x;d.vx=0}
   d.x=nx;d.y=Math.min(2800,d.y+d.vy*dt);
-  const gh=ground(d.x);
+  const cv1=caveAt(d.x);
+  if(cv1&&d.x>cv1.a&&d.x<cv1.b&&d.y<cv1.base+110&&d.y>cv1.base+60){d.y=cv1.base+60;d.vy=Math.min(0,d.vy)}
+  const gh=gnd(d.x,d.y);
   if(d.y<=gh||(d.ground&&d.y-gh<12)){d.y=gh;d.vy=0;d.ground=true}else d.ground=false;
   if(d.ground){
     const bad=danger(d.x-14)||danger(d.x+14);
     if(bad){
       hurt(['','Lava! Too hot to land','Brambles! Find clear ground','Crystal spikes! Ouch'][bad]);
     }else{
-      if(![-60,-30,30,60].some(o=>danger(d.x+o)))safe.x=d.x;
+      if(![-60,-30,30,60].some(o=>danger(d.x+o))&&!caveAt(d.x))safe.x=d.x;
       if(!won&&Math.abs(d.x-PEAK)<90){won=true;say('Level '+level+' summit reached! Try the next level',6)}
     }
   }
   world(dt);
-  const e=Math.min(1,dt*4);cam.x+=(d.x+d.face*90-cam.x)*e;cam.h+=(d.y-cam.h)*e;cam.g+=(ground(d.x)-cam.g)*e;
+  const e=Math.min(1,dt*4);cam.x+=(d.x+d.face*90-cam.x)*e;cam.h+=(d.y-cam.h)*e;cam.g+=(gnd(d.x,d.y)-cam.g)*e;
   document.getElementById('hud').textContent='Gold '+gold+'. Level '+level+', height '+Math.round(d.y/10)+' m, '+(won?'summit conquered':Math.abs(d.x-PEAK)<90?'above the summit':'summit '+Math.round(Math.abs(PEAK-d.x)/10)+' m '+(d.x<PEAK?'east':'west'));
 }
 function poly(col,pts){g.fillStyle=col;g.beginPath();pts.forEach((p,i)=>i?g.lineTo(...p):g.moveTo(...p));g.closePath();g.fill()}
@@ -229,6 +262,15 @@ function draw(){
   poly('#c8324a',[[px,top],[px+38,top+4+w/2],[px+78,top-2+w],[px+56,top+18+w],[px+78,top+38+w],[px+38,top+32+w/2],[px,top+36]]);
   poly('#ffd27a',[[px,top+14],[px+56,top+15+w],[px+56,top+21+w],[px,top+22]]);
   poly('#ffd27a',[[px+22,top+7],[px+31,top+18+w/3],[px+22,top+29],[px+13,top+18]]);
+  for(const c of caves){
+    const y=-c.base;poly('#171428',[[c.a-10,y],[c.a,y-95],[c.a+60,y-112],[c.b-60,y-112],[c.b,y-95],[c.b+10,y]]);
+    for(let x=c.a+50;x<c.b-40;x+=70)poly('#5d5575',[[x,y-112],[x+9,y-88],[x+18,y-112]]);
+  }
+  for(const c of castles){
+    g.fillStyle='#8b879c';g.fillRect(c.a,-c.y-90,220,90);
+    for(let x=c.a;x<c.b;x+=40){g.fillRect(x,-c.y-106,22,16)}
+    g.fillStyle='#2a2440';g.fillRect(c.x-18,-c.y-42,36,42);
+  }
   for(const o of loot){
     g.save();g.translate(o.x,-o.y);
     if(o.type=='tower'){
@@ -249,14 +291,22 @@ function draw(){
   for(const f of foes){
     g.save();g.translate(f.x,-f.y);const z2=f.zap!==undefined;if(z2)g.translate(Math.random()*8-4,Math.random()*4-2);
     g.strokeStyle=z2?['#fff','#ff8a2b','#111'][Math.random()*3|0]:f.ice>0?'#bfefff':'#14122b';g.lineWidth=4;
-    const s=f.bow||f.ice>0?7:Math.sin(t*9+f.home)*9;
+    if(f.k=='cat'||f.k=='bal'){
+      g.scale(f.dir,1);g.strokeStyle=z2?'#ff8a2b':f.ice>0?'#bfefff':'#5a3822';g.lineWidth=6;g.beginPath();g.moveTo(-26,-4);g.lineTo(26,-4);g.moveTo(-8,-4);g.lineTo(0,-24);g.lineTo(8,-4);
+      if(f.k=='cat'){g.moveTo(14,-14);g.lineTo(-22,-40)}else{g.moveTo(-24,-24);g.lineTo(30,-24);g.moveTo(14,-42);g.quadraticCurveTo(32,-24,14,-6)}
+      g.stroke();g.restore();continue;
+    }
+    if(f.k=='troll'){g.scale(2,2);if(!z2&&!(f.ice>0))g.strokeStyle='#7fae5a';g.lineWidth=6}
+    if(f.k=='super'&&!z2&&!(f.ice>0))g.strokeStyle='#d0263f';
+    const s=f.k!='walk'||f.ice>0?7:Math.sin(t*9+f.home)*9;
     g.beginPath();g.arc(0,-43,8,0,7);g.moveTo(0,-35);g.lineTo(0,-17);g.moveTo(-s,0);g.lineTo(0,-17);g.lineTo(s,0);g.moveTo(-10,-22);g.lineTo(0,-31);g.lineTo(f.dir*12,-30);g.stroke();
-    if(f.bow){g.strokeStyle='#ffd27a';g.lineWidth=3;g.beginPath();g.arc(f.dir*9,-30,15,f.dir>0?-1.3:1.84,f.dir>0?1.3:4.44);g.stroke()}
+    if(f.k=='bow'||f.k=='super'){g.strokeStyle='#ffd27a';g.lineWidth=3;g.beginPath();g.arc(f.dir*9,-30,15,f.dir>0?-1.3:1.84,f.dir>0?1.3:4.44);g.stroke()}
+    if(f.k=='spear'||f.k=='troll'){g.strokeStyle=f.k=='troll'?'#8a5a32':'#d9d9e8';g.lineWidth=f.k=='troll'?7:3;g.beginPath();g.moveTo(f.dir*8,-14);g.lineTo(f.dir*18,-58);g.stroke()}
     if(f.ice>0){g.fillStyle='#9fe8ff66';g.fillRect(-16,-54,32,56)}
     g.restore();
   }
   g.strokeStyle='#fff';g.lineWidth=3;
-  for(const a of arrows){const l=Math.hypot(a.vx,a.vy)||1;g.beginPath();g.moveTo(a.x,-a.y);g.lineTo(a.x-a.vx/l*22,-a.y+a.vy/l*22);g.stroke()}
+  for(const a of arrows){if(a.k=='cat'){g.fillStyle='#8b879c';g.beginPath();g.arc(a.x,-a.y,12,0,7);g.fill();continue}const l=Math.hypot(a.vx,a.vy)||1;g.beginPath();g.moveTo(a.x,-a.y);g.lineTo(a.x-a.vx/l*22,-a.y+a.vy/l*22);g.stroke()}
   if(!(inv>0&&(t*10|0)%2)){g.save();g.translate(d.x,-d.y);g.scale(d.face*d.sc,d.sc);dragon();g.restore()}
   for(const p of puffs){g.globalAlpha=Math.min(1,p.life*3);g.fillStyle=p.k=='f'?(p.life>.25?'#ffe066':'#ff5a1f'):(p.life>.25?'#fff':'#7fd8ff');g.beginPath();g.arc(p.x,-p.y,(3+(.45-p.life)*26)*d.sc,0,7);g.fill()}
   g.fillStyle='#6a657a';for(const s of smoke){g.globalAlpha=Math.min(.75,s.life);g.beginPath();g.arc(s.x,-s.y,s.r,0,7);g.fill()}
@@ -265,6 +315,8 @@ function draw(){
   g.fillStyle='#1d1b3acc';g.fillRect(mx,my,mw,mh);
   const m=[[mx,my+mh]];for(let i=0;i<H.length;i+=5)m.push([X(i*STEP),Y(H[i])]);m.push([mx+mw,my+mh]);poly('#5d8a72',m);
   haz.forEach((k,i)=>{if(k&&k<4){g.fillStyle=['','#ff6a2b','#e8456b','#7df3ff'][k];g.fillRect(X(i*STEP),Y(H[i])-2,2,3)}});
+  g.fillStyle='#d9d9e8';castles.forEach(c=>g.fillRect(X(c.a),Y(c.y)-7,5,7));
+  g.fillStyle='#171428';caves.forEach(c=>g.fillRect(X(c.a),Y(c.base)-3,X(c.b)-X(c.a),3));
   g.fillStyle='#ff4040';foes.forEach(f=>g.fillRect(X(f.x)-1,Y(f.y)-5,3,4));
   g.fillStyle='#ffd27a';g.fillRect(X(PEAK),Y(PEAKH+330)-8,6,5);
   g.fillStyle='#ffd84a';loot.forEach(o=>{if(!o.got)g.fillRect(X(o.x)-1,Y(o.y)-4,3,3)});
