@@ -18,14 +18,14 @@ button{font:600 16px system-ui,sans-serif;color:#fff;background:#1d1b3acc;border
 footer{gap:6px}
 footer button{flex:1;min-width:0;max-width:72px;height:60px;padding:0;font-size:20px}
 #fire{margin-left:auto}
-nav{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+nav{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:260px}
 nav button{font-size:14px;padding:6px 10px}
 #msg{position:fixed;top:18%;left:12px;right:12px;text-align:center;font:600 30px 'Grenze Gotisch',Georgia,serif;text-shadow:0 2px 6px #000;pointer-events:none}
 </style>
 </head>
 <body>
 <canvas id="c" aria-label="Game view"></canvas>
-<header><div><h1>Dragon Summit</h1><div id="hud"></div></div><nav><button id="reset">Reset</button><button id="next">Next level</button><button id="start">Level 1</button></nav></header>
+<header><div><h1>Dragon Summit</h1><div id="hud"></div></div><nav><button id="reset">Reset</button><button id="next">Next level</button><button id="start">Level 1</button><button id="colour">Colour</button><button id="style">Style</button></nav></header>
 <div id="msg" role="status"></div>
 <footer><button data-k="l" aria-label="Left">◀</button><button data-k="r" aria-label="Right">▶</button><button data-k="d" aria-label="Dive">▼</button><button id="fire" data-k="f">Fire</button><button id="ice" data-k="i">Ice</button><button data-k="u">Fly</button></footer>
 <script>
@@ -237,28 +237,46 @@ function update(dt){
 }
 function poly(col,pts){g.fillStyle=col;g.beginPath();pts.forEach((p,i)=>i?g.lineTo(...p):g.moveTo(...p));g.closePath();g.fill()}
 function mix(a,b,k){return'rgb('+a.map((v,i)=>v+(b[i]-v)*k|0)+')'}
+// body, shade, wing, belly, tail tip, eye
+const COLOURS={Emerald:['#2fa374','#1f6b52','#48c795','#ffd27a','#e8643c','#14122b'],Crimson:['#c23b3b','#7a1f2b','#e8643c','#ffd27a','#ffd84a','#14122b'],Sapphire:['#3b6fd0','#24438a','#6aa8f0','#dfe9ff','#9fe8ff','#14122b'],Amethyst:['#8a4fc0','#552a80','#b985e8','#ffd6f5','#ff7ac0','#14122b'],Gold:['#d9a521','#96690f','#ffd84a','#fff3c4','#e8643c','#14122b'],Obsidian:['#3d3a52','#201e30','#6a5f8a','#c8324a','#ff6a2b','#ffd84a']};
+const STYLES=['Classic','Spiked','Feathered'];// Disabled 'Fairy' option
+let look={c:0,s:0};
+try{Object.assign(look,JSON.parse(localStorage.getItem('dragon-look')))}catch(e){}
 function dragon(){
+  const [body,shade,light,belly,tip,eye]=Object.values(COLOURS)[look.c]||COLOURS.Emerald,style=STYLES[look.s];
   const flap=d.ground?-.25:Math.sin(t*(keys.u?16:6));
-  const wing=(col,ox)=>poly(col,[[ox-4,-24],[ox-12,-28-34*flap],[ox-48,-30-40*flap],[ox-36,-20-20*flap],[ox-30,-24-12*flap],[ox-18,-14]]);
-  wing('#1f6b52',14);
+  const wing=(col,ox)=>{
+    if(style=='Fairy'){
+      g.save();g.translate(ox-10,-24);g.rotate(flap*.6);g.globalAlpha=.75;g.fillStyle=col;
+      g.beginPath();g.ellipse(-14,-20,12,26,-.6,0,7);g.fill();g.beginPath();g.ellipse(-24,-4,18,9,.2,0,7);g.fill();g.restore();
+    }else if(style=='Feathered')poly(col,[[ox-2,-24],[ox-10,-34-34*flap],[ox-50,-36-40*flap],[ox-41,-28-30*flap],[ox-50,-22-28*flap],[ox-37,-19-18*flap],[ox-43,-13-16*flap],[ox-18,-14]]);
+    else poly(col,[[ox-4,-24],[ox-12,-28-34*flap],[ox-48,-30-40*flap],[ox-36,-20-20*flap],[ox-30,-24-12*flap],[ox-18,-14]]);
+  };
+  wing(shade,14);
   const sw=Math.sin(t*3)*5;
-  poly('#2fa374',[[-14,-24],[-40,-14],[-64,-22+sw],[-38,-6],[-10,-6]]);
-  poly('#e8643c',[[-60,-22+sw],[-77,-30+sw],[-70,-13+sw]]);
-  g.fillStyle='#2fa374';g.beginPath();g.ellipse(0,-17,24,13,0,0,7);g.fill();
-  poly('#ffd27a',[[-12,-8],[18,-12],[22,-20],[18,-7],[4,-4]]);
+  poly(body,[[-14,-24],[-40,-14],[-64,-22+sw],[-38,-6],[-10,-6]]);
+  if(style=='Fairy'){g.fillStyle=tip;g.beginPath();g.arc(-66,-22+sw,7,0,7);g.fill()}
+  else if(style=='Feathered')poly(tip,[[-60,-21+sw],[-80,-36+sw],[-72,-22+sw],[-82,-14+sw],[-68,-15+sw]]);
+  else poly(tip,[[-60,-22+sw],[-77,-30+sw],[-70,-13+sw]]);
+  if(style=='Spiked')for(const [x,y] of [[-38,-15],[-24,-20],[-10,-27],[4,-28]])poly(tip,[[x-6,y+3],[x-3,y-11],[x+6,y+1]]);
+  g.fillStyle=body;g.beginPath();g.ellipse(0,-17,24,13,0,0,7);g.fill();
+  poly(belly,[[-12,-8],[18,-12],[22,-20],[18,-7],[4,-4]]);
   g.save();g.translate(12,-22);g.rotate(d.ground&&breathing()?-d.aim*.6:0);g.translate(-12,22);
-  poly('#2fa374',[[10,-26],[24,-46],[36,-48],[50,-40],[48,-34],[34,-34],[22,-12]]);
-  poly('#ffd27a',[[18,-12],[34,-32],[24,-10]]);
-  poly('#ffd27a',[[27,-46],[18,-60],[34,-48]]);
-  g.fillStyle='#14122b';g.fillRect(36,-44,4,4);g.restore();
-  g.fillStyle='#1f6b52';const s=d.ground&&Math.abs(d.vx)>10?Math.sin(t*14)*5:0;
+  poly(body,[[10,-26],[24,-46],[36,-48],[50,-40],[48,-34],[34,-34],[22,-12]]);
+  poly(belly,[[18,-12],[34,-32],[24,-10]]);
+  if(style=='Fairy'){g.strokeStyle=belly;g.lineWidth=2;g.beginPath();g.moveTo(30,-47);g.quadraticCurveTo(24,-64,36,-62);g.stroke()}
+  else if(style=='Feathered')poly(light,[[30,-46],[10,-60],[20,-50],[8,-48],[26,-40]]);
+  else poly(belly,[[27,-46],[18,-60],[34,-48]]);
+  if(style=='Spiked')poly(belly,[[35,-47],[31,-64],[42,-45]]);
+  g.fillStyle=eye;g.fillRect(36,-44,4,4);g.restore();
+  g.fillStyle=shade;const s=d.ground&&Math.abs(d.vx)>10?Math.sin(t*14)*5:0;
   g.fillRect(-14+s,-10,7,10);g.fillRect(9-s,-10,7,10);
-  wing('#48c795',4);
+  wing(light,4);
 }
 function draw(){
   const W=cv.width=innerWidth,V=cv.height=innerHeight,base=Math.min(V/640,W/520);
   const agl=Math.max(1,cam.h-cam.g),z=Math.min(base,V*.45/agl),sy=Math.min(V*.6,V*.76-agl*z);
-  d.sc=Math.pow(base/z,.65);
+  d.sc=Math.max(1/3,Math.sqrt(z/base))*base/z;
   const alt=Math.min(1,Math.max(0,(cam.h-300)/1700));
   const sky=g.createLinearGradient(0,0,0,V);
   sky.addColorStop(0,mix([72,80,150],[14,12,40],alt));sky.addColorStop(1,mix([250,160,125],[90,80,160],alt));
@@ -382,7 +400,7 @@ function draw(){
   for(const p of puffs){g.globalAlpha=Math.min(1,p.life*3);g.fillStyle=p.k=='f'?(p.life>.25?'#ffe066':'#ff5a1f'):(p.life>.25?'#fff':'#7fd8ff');g.beginPath();g.arc(p.x,-p.y,(3+(.45-p.life)*26)*d.sc,0,7);g.fill()}
   g.fillStyle='#6a657a';for(const s of smoke){g.globalAlpha=Math.min(.75,s.life);g.beginPath();g.arc(s.x,-s.y,s.r,0,7);g.fill()}
   g.globalAlpha=1;g.restore();
-  const mw=Math.min(240,W*.45),mh=62,mx=W-mw-10,my=104,X=x=>mx+x/WORLD*mw,Y=h=>my+mh-h/2800*mh;
+  const mw=Math.min(240,W*.45),mh=62,mx=W-mw-10,my=document.querySelector('header').getBoundingClientRect().bottom+4,X=x=>mx+x/WORLD*mw,Y=h=>my+mh-h/2800*mh;
   g.fillStyle='#1d1b3acc';g.fillRect(mx,my,mw,mh);
   const m=[[mx,my+mh]];for(let i=0;i<H.length;i+=5)m.push([X(i*STEP),Y(H[i])]);m.push([mx+mw,my+mh]);poly('#5d8a72',m);
   haz.forEach((k,i)=>{if(k&&k<4){g.fillStyle=['','#ff6a2b','#e8456b','#7df3ff'][k];g.fillRect(X(i*STEP),Y(H[i])-2,2,3)}});
@@ -405,6 +423,11 @@ document.querySelectorAll('[data-k]').forEach(b=>{
 });
 for(const [id,fn] of [['reset',()=>gold=bank],['next',()=>{bank=gold;level++}],['start',()=>{gold=bank=0;level=1}]])
   document.getElementById(id).onclick=e=>{e.target.blur();fn();keys={};build()};
+for(const [id,key,names] of [['colour','c',Object.keys(COLOURS)],['style','s',STYLES]])
+  document.getElementById(id).onclick=e=>{
+    e.target.blur();look[key]=(look[key]+1)%names.length;say((key=='c'?'Colour: ':'Style: ')+names[look[key]],1.5);
+    try{localStorage.setItem('dragon-look',JSON.stringify(look))}catch(err){}
+  };
 let last=0;
 function loop(now){const dt=Math.min(.033,(now-last)/1000);last=now;update(dt);draw();requestAnimationFrame(loop)}
 build();requestAnimationFrame(loop);
