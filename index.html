@@ -25,12 +25,7 @@ nav button{font-size:14px;padding:6px 10px}
 </head>
 <body>
 <canvas id="c" aria-label="Game view"></canvas>
-<header><div><h1>Dragon Summit</h1><div id="hud"></div></div><nav>
-    <button id="reset">Reset</button>
-    <button id="next">Next level</button>
-    <button id="start">Level 1</button>
-    <button id="colour">Colour</button>
-    <button id="style">Style</button></nav></header>
+<header><div><h1>Dragon Summit</h1><div id="hud"></div></div><nav><button id="reset">Reset</button><button id="next">Next level</button><button id="start">Level 1</button><button id="colour">Colour</button><button id="style">Style</button></nav></header>
 <div id="msg" role="status"></div>
 <footer>
     <button data-k="l" aria-label="Left" width="80">◀️ Left</button>
@@ -52,6 +47,15 @@ function rng(a){return()=>{a=a+0x6D2B79F5|0;let x=Math.imul(a^a>>>15,1|a);x^=x+M
 function noise(r,gap){const v=Array.from({length:Math.ceil(WORLD/gap)+2},r);return x=>{const i=Math.floor(x/gap),f=x/gap-i,s=f*f*(3-2*f);return v[i]*(1-s)+v[i+1]*s}}
 function say(s,sec=3){document.getElementById('msg').textContent=s;msgT=sec}
 let caves,castles,pr,clouds;
+function dog(){
+  const wag=Math.sin(t*12)*5;
+  g.strokeStyle='#8a4a22';g.lineWidth=3;g.beginPath();g.moveTo(-14,-14);g.lineTo(-23,-21+wag);g.stroke();
+  g.fillStyle='#8a4a22';g.beginPath();g.ellipse(0,-12,16,6,0,0,7);g.fill();
+  for(const x of [-12,-5,5,11])g.fillRect(x,-8,4,8);
+  poly('#8a4a22',[[12,-14],[19,-23],[27,-19],[30,-13],[19,-10]]);poly('#5a2d12',[[14,-21],[10,-11],[18,-13]]);
+  poly('#c8324a',[[9,-16],[14,-16],[14,-10],[9,-10]]);
+  g.fillStyle='#14122b';g.fillRect(22,-20,2,2);g.fillRect(28,-15,3,3);
+}
 function maiden(wave){
   poly('#e86aa6',[[-10,0],[10,0],[3,-19],[-3,-19]]);poly('#f4c542',[[-8,-18],[-7,-32],[7,-32],[9,-16]]);
   g.fillStyle='#f0c3a0';g.beginPath();g.arc(0,-25,6,0,7);g.fill();poly('#ffd84a',[[-6,-30],[-6,-39],[-2,-34],[0,-40],[2,-34],[6,-39],[6,-30]]);
@@ -127,12 +131,12 @@ function build(){
     for(let n=0;n<200&&(blocked(x)||hazAt(x)||loot.some(o=>Math.abs(o.x-x)<100));n++)x+=40;
     pr={x,y:ground(x),s:0};
   }
-  say(pr?'Level '+level+': carry the princess from her tower to the summit':'Level '+level+': fly east to the great mountain',4);
+  say(pr?'Level '+level+': fly off with the princess\u2019s sausage dog and take it to the summit':'Level '+level+': fly east to the great mountain',4);
 }
 function danger(x){const k=hazAt(x);return k<4?k:0}
 function hurt(s,fine=0){
   const lost=Math.min(gold,fine);gold-=lost;
-  if(pr&&pr.s==1){pr.s=0;s+=' The princess is back in her tower.'}
+  if(pr&&pr.s==1){pr.s=0;s+=' The sausage dog ran back to the princess.'}
   say(s+(lost?' -'+lost+' gold':''));Object.assign(d,{x:safe.x,y:ground(safe.x),vx:0,vy:0,ground:true});keys={};arrows=[];inv=2;
 }
 function breathing(){return keys.f&&!empty.f||keys.i&&!empty.i}
@@ -212,9 +216,9 @@ function world(dt){
   for(const s of smoke){s.y+=40*dt;s.r+=12*dt;s.life-=dt}
   smoke=smoke.filter(s=>s.life>0);
   if(pr){
-    if(pr.s==0&&Math.abs(d.x-pr.x)<50&&Math.abs(d.y-pr.y-170)<55){pr.s=1;say('The princess climbs aboard! Take her to the summit',4)}
+    if(pr.s==0&&Math.abs(d.x-pr.x)<50&&Math.abs(d.y-pr.y-170)<55){pr.s=1;say('The sausage dog hops aboard! Take it to the summit',4)}
     if(pr.s==1&&d.ground&&Math.abs(d.x-PEAK)<90){
-      pr.s=2;gold+=500;total+=500;try{localStorage.setItem('dragon-total',total)}catch(e){}say('The princess reached the summit! +500 gold',6);
+      pr.s=2;gold+=500;total+=500;try{localStorage.setItem('dragon-total',total)}catch(e){}say('The sausage dog reached the summit! +500 gold',6);
     }
   }
   if(won)flagUp=Math.min(1,flagUp+dt*.5);
@@ -348,9 +352,9 @@ function draw(){
     g.save();g.translate(pr.x,-pr.y);
     g.fillStyle='#a8a3b8';g.fillRect(-28,-230,56,230);poly('#7a3b8f',[[-38,-230],[0,-290],[38,-230]]);
     g.fillStyle='#2a2440';g.fillRect(-17,-210,34,44);g.fillRect(-10,-34,20,34);
-    if(pr.s==0){g.translate(0,-168);maiden(true)}
+    const x=0;g.translate(-8,-168);maiden(pr.s==1);if(pr.s==0){g.translate(22,2);g.scale(.7,.7);dog()}
     g.restore();
-    if(pr.s==2){g.save();g.translate(PEAK-50,-PEAKH-330);maiden(true);g.restore()}
+    if(pr.s==2){g.save();g.translate(PEAK-50,-PEAKH-330);g.scale(1.3,1.3);dog();g.restore()}
   }
   for(const o of loot){
     g.save();g.translate(o.x,-o.y);
@@ -425,7 +429,7 @@ function draw(){
     const l=Math.hypot(a.vx,a.vy)||1,len=a.k=='spear'?40:a.k=='bal'?34:22;
     g.save();g.translate(a.x,-a.y);g.rotate(Math.atan2(-a.vy/l,a.vx/l));g.beginPath();g.moveTo(-len,0);g.lineTo(0,0);g.stroke();poly('#fff',[[-2,-6],[13,0],[-2,6]]);g.restore();
   }
-  if(!(inv>0&&(t*10|0)%2)){g.save();g.translate(d.x,-d.y);g.scale(d.face*d.sc,d.sc);dragon();if(pr&&pr.s==1){g.translate(-4,-27);maiden()}g.restore()}
+  if(!(inv>0&&(t*10|0)%2)){g.save();g.translate(d.x,-d.y);g.scale(d.face*d.sc,d.sc);dragon();if(pr&&pr.s==1){g.translate(-2,-27);dog()}g.restore()}
   for(const p of puffs){g.globalAlpha=Math.min(1,p.life*3);g.fillStyle=p.k=='f'?(p.life>.25?'#ffe066':'#ff5a1f'):(p.life>.25?'#fff':'#7fd8ff');g.beginPath();g.arc(p.x,-p.y,(3+(.45-p.life)*26)*d.sc,0,7);g.fill()}
   g.fillStyle='#6a657a';for(const s of smoke){g.globalAlpha=Math.min(.75,s.life);g.beginPath();g.arc(s.x,-s.y,s.r,0,7);g.fill()}
   g.globalAlpha=1;g.restore();
@@ -439,7 +443,7 @@ function draw(){
   g.fillStyle='#ff4040';foes.forEach(f=>g.fillRect(X(f.x)-1,Y(f.y)-5,3,4));
   g.fillStyle='#ffd27a';g.fillRect(X(PEAK),Y(PEAKH+330)-8,6,5);
   g.fillStyle='#ffd84a';loot.forEach(o=>{if(!o.got)g.fillRect(X(o.x)-1,Y(o.y)-4,3,3)});
-  if(pr&&pr.s==0){g.fillStyle='#ff7ac0';g.fillRect(X(pr.x)-2,Y(pr.y)-11,4,11)}
+  if(pr&&pr.s==0){g.fillStyle='#c9803f';g.fillRect(X(pr.x)-2,Y(pr.y)-11,4,11)}
   g.fillStyle='#4dffb0';g.beginPath();g.arc(X(d.x),Y(d.y)-2,4,0,7);g.fill();
 }
 const map={ArrowLeft:'l',KeyA:'l',ArrowRight:'r',KeyD:'r',ArrowUp:'u',KeyW:'u',Space:'u',ArrowDown:'d',KeyS:'d',KeyF:'f',KeyJ:'f',KeyG:'i',KeyK:'i'};
