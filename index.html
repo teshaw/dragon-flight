@@ -46,7 +46,11 @@ for(let i=0;i<90;i++)stars.push([Math.random(),Math.random()]);
 function rng(a){return()=>{a=a+0x6D2B79F5|0;let x=Math.imul(a^a>>>15,1|a);x^=x+Math.imul(x^x>>>7,61|x);return((x^x>>>14)>>>0)/4294967296}}
 function noise(r,gap){const v=Array.from({length:Math.ceil(WORLD/gap)+2},r);return x=>{const i=Math.floor(x/gap),f=x/gap-i,s=f*f*(3-2*f);return v[i]*(1-s)+v[i+1]*s}}
 function say(s,sec=3){document.getElementById('msg').textContent=s;msgT=sec}
-let caves,castles,pr,clouds;
+let caves,castles,pr,clouds,zones,trav;
+function carried(){return castles.reduce((n,c)=>n+(c.pris?c.pris.filter(p=>p.s==2).length:0),0)}
+function prisoner(x,y,sc,wave){
+  g.save();g.translate(x,y);g.scale(sc,sc);g.strokeStyle='#d8d2c0';g.lineWidth=3;g.beginPath();g.arc(0,-43,6,0,7);g.moveTo(0,-37);g.lineTo(0,-18);g.moveTo(-6,0);g.lineTo(0,-18);g.lineTo(6,0);g.moveTo(0,-30);g.lineTo(-8,-22);g.moveTo(0,-30);g.lineTo(8,wave?-48+Math.sin(t*8+x)*5:-22);g.stroke();g.restore();
+}
 function dog(){
   const wag=Math.sin(t*12)*5;
   g.strokeStyle='#8a4a22';g.lineWidth=3;g.beginPath();g.moveTo(-14,-14);g.lineTo(-23,-21+wag);g.stroke();
@@ -69,9 +73,9 @@ function soldier(col){
 }
 function caveAt(x){return caves.find(c=>x>c.a-20&&x<c.b+20)}
 function gnd(x,y){const c=caveAt(x);return c&&y<c.base+110?c.base:ground(x)}
-function blocked(x){return caves.concat(castles).some(c=>x>c.a-200&&x<c.b+200)}
+function blocked(x){return caves.concat(castles,zones).some(c=>x>c.a-200&&x<c.b+200)}
 function terrain(r){
-  caves=[];castles=[];
+  caves=[];castles=[];zones=[];trav=null;
   if(level<2)return;
   const slots=[0,1,2,3,4,5,6].map(i=>Math.round((1500+i*(PEAK-4000)/6)/100)*100).sort(()=>r()-.5);
   const flat=(s,half,base)=>{for(let i=0;i<H.length;i++){const q=Math.abs(i*STEP-s);if(q<half+160){H[i]=q<half?base:base+(H[i]-base)*(q-half)/160;haz[i]=0}}};
@@ -84,6 +88,7 @@ function terrain(r){
     const s=slots.pop(),base=H[s/STEP|0];flat(s,130,base);
     castles.push({a:s-110,b:s+110,x:s,y:base});
   }
+  {const s=slots.pop(),base=H[s/STEP|0];flat(s,300,base);for(let x=s-180;x<=s+180;x+=STEP){H[x/STEP]=base-30;haz[x/STEP]=1}zones.push({a:s-300,b:s+300});trav={a:s-180,b:s+180,x:s-260,y:base,s:0}}
   for(const s of slots.slice(0,2))for(let i=0;i<H.length;i++){const q=Math.abs(i*STEP-s);if(q<400)H[i]+=420*Math.pow(Math.cos(q/400*Math.PI/2),2)}
 }
 function build(){
@@ -115,7 +120,7 @@ function build(){
     if(blocked(x)||[-40,0,40].some(o=>hazAt(x+o))||foes.some(f=>Math.abs(f.x-x)<90))continue;
     foe(kinds[n],x,ground(x));n++;
   }
-  castles.forEach((c,i)=>foe(level>=5&&i%2==0?'bal':'cat',c.x,c.y+90));
+  castles.forEach((c,i)=>{foe(level>=5&&i%2==0?'bal':'cat',c.x,c.y+90);c.pris=Array.from({length:level>=5?3:2},()=>({s:0}))});
   for(const c of caves){const x=(c.a+c.b)/2;foe('troll',x,c.base);loot.push({x:x+200,y:c.base,type:'chest',v:100})}
   for(let n=0,tries=0;n<11+level&&tries<900;tries++){
     const x=500+r()*(PEAK-1900);
@@ -132,11 +137,13 @@ function build(){
     pr={x,y:ground(x),s:0};
   }
   say(pr?'Level '+level+': fly off with the princess\u2019s sausage dog and take it to the summit':'Level '+level+': fly east to the great mountain',4);
+  if(castles.length||trav)say(document.getElementById('msg').textContent+(castles.length?' Free the castle prisoners.':'')+(trav?' A traveller needs the lava frozen.':''),5);
 }
 function danger(x){const k=hazAt(x);return k<4?k:0}
 function hurt(s,fine=0){
   const lost=Math.min(gold,fine);gold-=lost;
   if(pr&&pr.s==1){pr.s=0;s+=' The sausage dog ran back to the princess.'}
+  if(carried()){castles.forEach(c=>c.pris.forEach(p=>{if(p.s==2)p.s=1}));s+=' The prisoners ran back to the castle.'}
   say(s+(lost?' -'+lost+' gold':''));Object.assign(d,{x:safe.x,y:ground(safe.x),vx:0,vy:0,ground:true});keys={};arrows=[];inv=2;
 }
 function breathing(){return keys.f&&!empty.f||keys.i&&!empty.i}
@@ -159,11 +166,12 @@ function world(dt){
     p.x+=p.vx*dt;p.y+=p.vy*dt;p.life-=dt;
     for(const f of foes)if(Math.abs(p.x-f.x)<(f.k=='troll'||f.k=='knight'?34:22)&&p.y>f.y-8&&p.y<f.y+(f.k=='troll'||f.k=='knight'?100:58)){if(p.k=='f'){if(f.zap===undefined&&!(f.hit>0)){f.hit=.4;if(--f.hp<=0)f.zap=.7}}else f.ice=6}
     if(p.k=='f')for(const o of loot)if(o.type=='tower'&&o.burn===undefined&&Math.abs(p.x-o.x)<28&&p.y>o.y-10&&p.y<o.y+125)o.burn=1.4;
+    if(p.k=='f')for(const c of castles)if(!c.open&&c.burn===undefined&&Math.abs(p.x-c.x)<30&&p.y>c.y-5&&p.y<c.y+50)c.burn=1.2;
     for(const a of arrows)if(Math.hypot(p.x-a.x,p.y-a.y)<18)a.life=0;
     if(p.y<=gnd(p.x,p.y)){
       const i=Math.round(p.x/STEP),k=haz[i];
       if(p.k=='f'&&k==2)haz[i]=0;
-      if(p.k=='i'&&k==1)haz[i]=4;
+      if(p.k=='i')for(let j=i-1;j<=i+1;j++)if(haz[j]==1)haz[j]=4;
       p.life=0;
     }
   }
@@ -221,6 +229,23 @@ function world(dt){
       pr.s=2;gold+=500;total+=500;try{localStorage.setItem('dragon-total',total)}catch(e){}say('The sausage dog reached the summit! +500 gold',6);
     }
   }
+  for(const c of castles){
+    if(c.burn!==undefined&&(c.burn-=dt)<=0){c.open=true;delete c.burn;puff(c.x,c.y+20);c.pris.forEach(p=>p.s=1);say('The prisoners are free! Land beside them',3)}
+    if(c.open&&c.pris.some(p=>p.s==1)&&Math.abs(d.x-c.x)<70&&d.y-c.y<70&&d.y-c.y>-30){c.pris.forEach(p=>{if(p.s==1)p.s=2});say('The prisoners climb aboard! Take them to the village',4)}
+  }
+  const cn=carried();
+  if(cn&&d.ground&&d.x<280){
+    castles.forEach(c=>c.pris.forEach(p=>{if(p.s==2)p.s=3}));gold+=100*cn;total+=100*cn;try{localStorage.setItem('dragon-total',total)}catch(e){}say(cn+' villagers home! +'+100*cn+' gold',4);
+  }
+  if(trav&&trav.s<2){
+    if(trav.s==0){
+      let clear=true;for(let x=trav.a;x<=trav.b;x+=STEP)if(hazAt(x)==1)clear=false;
+      if(clear){trav.s=1;say('The traveller sets off across the ice!',3)}
+    }else{
+      trav.x+=45*dt;
+      if(trav.x>trav.b+90){trav.s=2;gold+=200;total+=200;try{localStorage.setItem('dragon-total',total)}catch(e){}say('The traveller crossed safely! +200 gold',4)}
+    }
+  }
   if(won)flagUp=Math.min(1,flagUp+dt*.5);
   shootT-=dt;
   if(shootT<0){const s=stars[Math.random()*stars.length|0];shoot={x:s[0],y:s[1]*.6,life:.9,dir:Math.random()<.5?-1:1};shootT=2+Math.random()*4}
@@ -232,9 +257,9 @@ function update(dt){
   t+=dt;if(msgT>0&&(msgT-=dt)<=0)say('',0);
   const dir=(keys.r?1:0)-(keys.l?1:0);
   if(dir)d.face=dir;
-  const max=d.ground?150:380;
+  const cn=carried(),max=(d.ground?150:380)*(1-.1*cn);
   d.vx+=(dir*max-d.vx)*Math.min(1,dt*(d.ground?10:dir?3:1.2));
-  if(keys.u&&!(d.ground&&breathing())){d.vy=Math.min(330,d.vy+1500*dt);d.ground=false}
+  if(keys.u&&!(d.ground&&breathing())){d.vy=Math.min(330*(1-.07*cn),d.vy+1500*dt);d.ground=false}
   if(!d.ground){d.vy-=(keys.d?1400:560)*dt;d.vy=Math.max(d.vy,keys.d?-600:keys.u?-200:-240)}
   let nx=Math.max(30,Math.min(WORLD-30,d.x+d.vx*dt));
   const rise=gnd(nx,d.y)-d.y;
@@ -347,6 +372,22 @@ function draw(){
     g.fillStyle='#8b879c';g.fillRect(c.a,-c.y-90,220,90);
     for(let x=c.a;x<c.b;x+=40){g.fillRect(x,-c.y-106,22,16)}
     g.fillStyle='#2a2440';g.fillRect(c.x-18,-c.y-42,36,42);
+    c.pris.forEach((p,i)=>{if(p.s==0)prisoner(c.x-12+i*12,-c.y,.6,false);else if(p.s==1)prisoner(c.x+34+i*18,-c.y,1,true)});
+    if(!c.open){
+      g.strokeStyle=c.burn!==undefined?'#ff8a2b':'#6a4428';g.lineWidth=3;
+      for(let x=c.x-15;x<=c.x+15;x+=10){g.beginPath();g.moveTo(x,-c.y);g.lineTo(x,-c.y-42);g.stroke()}
+      g.beginPath();g.moveTo(c.x-18,-c.y-22);g.lineTo(c.x+18,-c.y-22);g.stroke();
+      if(c.burn!==undefined)poly('#ff6a2b',[[c.x-14,-c.y],[c.x-4,-c.y-40-Math.random()*14],[c.x+6,-c.y],[c.x+14,-c.y-34-Math.random()*12],[c.x+18,-c.y]]);
+    }
+  }
+  g.fillStyle='#a8703f';for(const x of [30,110,190]){g.fillRect(x,-214,40,34);poly('#7a3b3b',[[x-6,-214],[x+20,-238],[x+46,-214]])}
+  if(trav){
+    g.save();g.translate(trav.x,-ground(trav.x));
+    g.strokeStyle='#14122b';g.lineWidth=3;g.fillStyle='#8a5a32';g.fillRect(-18,-30,36,18);
+    g.beginPath();g.arc(-12,-8,8,0,7);g.moveTo(20,-8);g.arc(12,-8,8,0,7);g.moveTo(-4,-30);g.lineTo(-4,-42);g.stroke();
+    g.beginPath();g.arc(-4,-48,6,0,7);g.stroke();poly('#c8324a',[[-11,-52],[-4,-62],[3,-52]]);
+    if(trav.s==0){g.fillStyle='#bfefff';g.font='bold 26px system-ui';g.textAlign='center';g.fillText('❄',0,-78)}
+    g.restore();
   }
   if(pr){
     g.save();g.translate(pr.x,-pr.y);
@@ -429,7 +470,7 @@ function draw(){
     const l=Math.hypot(a.vx,a.vy)||1,len=a.k=='spear'?40:a.k=='bal'?34:22;
     g.save();g.translate(a.x,-a.y);g.rotate(Math.atan2(-a.vy/l,a.vx/l));g.beginPath();g.moveTo(-len,0);g.lineTo(0,0);g.stroke();poly('#fff',[[-2,-6],[13,0],[-2,6]]);g.restore();
   }
-  if(!(inv>0&&(t*10|0)%2)){g.save();g.translate(d.x,-d.y);g.scale(d.face*d.sc,d.sc);dragon();if(pr&&pr.s==1){g.translate(-2,-27);dog()}g.restore()}
+  if(!(inv>0&&(t*10|0)%2)){g.save();g.translate(d.x,-d.y);g.scale(d.face*d.sc,d.sc);dragon();for(let i=0;i<carried();i++)prisoner(-26+i*14,-26,.55,true);if(pr&&pr.s==1){g.translate(-2,-27);dog()}g.restore()}
   for(const p of puffs){g.globalAlpha=Math.min(1,p.life*3);g.fillStyle=p.k=='f'?(p.life>.25?'#ffe066':'#ff5a1f'):(p.life>.25?'#fff':'#7fd8ff');g.beginPath();g.arc(p.x,-p.y,(3+(.45-p.life)*26)*d.sc,0,7);g.fill()}
   g.fillStyle='#6a657a';for(const s of smoke){g.globalAlpha=Math.min(.75,s.life);g.beginPath();g.arc(s.x,-s.y,s.r,0,7);g.fill()}
   g.globalAlpha=1;g.restore();
@@ -443,6 +484,7 @@ function draw(){
   g.fillStyle='#ff4040';foes.forEach(f=>g.fillRect(X(f.x)-1,Y(f.y)-5,3,4));
   g.fillStyle='#ffd27a';g.fillRect(X(PEAK),Y(PEAKH+330)-8,6,5);
   g.fillStyle='#ffd84a';loot.forEach(o=>{if(!o.got)g.fillRect(X(o.x)-1,Y(o.y)-4,3,3)});
+  if(trav&&trav.s<2){g.fillStyle='#7df3ff';g.fillRect(X(trav.a),Y(trav.y)-9,X(trav.b)-X(trav.a)+2,3)}
   if(pr&&pr.s==0){g.fillStyle='#c9803f';g.fillRect(X(pr.x)-2,Y(pr.y)-11,4,11)}
   g.fillStyle='#4dffb0';g.beginPath();g.arc(X(d.x),Y(d.y)-2,4,0,7);g.fill();
 }
